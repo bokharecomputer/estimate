@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ZP Estimator Pro</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
+
+    <style>
+        @media print { .no-print { display: none !important; } body { overflow: visible !important; background: white !important; } input[type=number] { display: none !important; } .print-block { display: block !important; } }
+        body { overflow: hidden; background-color: #f8fafc; }
+        .tab-active { border-bottom: 4px solid #facc15; color: #facc15; font-weight: 900; }
+        input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+        .print-block { display: none; }
+    </style>
+</head>
+<body class="font-sans text-slate-900">
+
+    <nav class="bg-slate-900 text-white p-3 shadow-xl flex flex-wrap justify-between items-center sticky top-0 z-50 no-print">
+        <div class="flex items-center gap-4">
+            <h1 class="text-xl font-black tracking-widest text-amber-400 border-r border-slate-700 pr-4">ZP ESTIMATOR</h1>
+            <button onclick="switchTab('measurement')" id="tabBtnMeas" class="px-3 py-2 text-xs uppercase tab-active tracking-wider rounded transition">1. Measurements</button>
+            <button onclick="switchTab('lead')" id="tabBtnLead" class="px-3 py-2 text-xs uppercase tracking-wider rounded transition">2. Lead Chart</button>
+            <button onclick="switchTab('analysis')" id="tabBtnAna" class="px-3 py-2 text-xs uppercase tracking-wider rounded transition">3. Analysis</button>
+            <button onclick="switchTab('abstract')" id="tabBtnAbs" class="px-3 py-2 text-xs uppercase tracking-wider rounded transition">4. Abstract</button>
+        </div>
+        <button onclick="exportToPDF()" class="bg-amber-500 hover:bg-amber-400 text-slate-900 px-5 py-2 rounded font-black text-xs uppercase transition flex items-center gap-2">
+            <i class="fa fa-print"></i> Print / PDF
+        </button>
+    </nav>
+
+    <div class="flex h-screen overflow-hidden">
+        
+        <aside class="w-80 bg-white border-r flex flex-col no-print shadow-xl z-40">
+            <div class="p-4 border-b bg-slate-50">
+                <input type="text" id="itemSearch" placeholder="Search Database (e.g. 1.01)" class="w-full px-4 py-3 border border-slate-300 rounded outline-none text-sm focus:border-blue-500 disabled:opacity-50" disabled />
+                <div id="systemStatus" class="mt-3 text-[10px] font-bold text-center uppercase tracking-widest bg-yellow-100 text-yellow-700 border-yellow-300 p-1 rounded border">
+                    <i class="fa fa-spinner fa-spin"></i> Loading Data...
+                </div>
+            </div>
+            <div id="searchResults" class="flex-1 overflow-y-auto p-3 space-y-2 bg-slate-100"></div>
+        </aside>
+
+        <main class="flex-1 p-6 overflow-y-auto" id="pdf-area">
+            <div id="measurementPage" class="max-w-5xl mx-auto bg-white p-8 rounded-xl shadow-sm border-t-[6px] border-blue-600 mb-12">
+                <h2 class="text-2xl font-black uppercase text-slate-800 mb-6 text-center tracking-widest border-b-2 pb-4">I. Measurement Sheet</h2>
+                <table class="w-full text-xs border-collapse border border-slate-300">
+                    <thead class="bg-slate-800 text-white uppercase tracking-wider text-[10px]">
+                        <tr>
+                            <th class="border border-slate-700 p-3 w-12 text-center">Sr.</th>
+                            <th class="border border-slate-700 p-3 text-left">Item Description</th>
+                            <th class="border border-slate-700 p-3 w-16 text-center">No.</th>
+                            <th class="border border-slate-700 p-3 w-16 text-center">L</th>
+                            <th class="border border-slate-700 p-3 w-16 text-center">B</th>
+                            <th class="border border-slate-700 p-3 w-16 text-center">D/H</th>
+                            <th class="border border-slate-700 p-3 w-28 text-right">Quantity</th>
+                            <th class="border border-slate-700 p-3 w-10 no-print"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="measurementTableBody" class="divide-y divide-slate-200"></tbody>
+                </table>
+                <div class="mt-6 text-center no-print">
+                    <button onclick="addMeasurementRow()" class="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-6 py-2 rounded-full border border-blue-200 text-xs uppercase tracking-wider transition">
+                        + Add Custom Manual Row
+                    </button>
+                </div>
+            </div>
+
+            <div id="leadPage" class="max-w-5xl mx-auto bg-white p-8 rounded-xl shadow-sm border-t-[6px] border-purple-600 mb-12 hidden">
+                <h2 class="text-2xl font-black uppercase text-slate-800 mb-2 text-center tracking-widest">II. Smart Lead Charges Calculation</h2>
+                <p class="text-[10px] text-slate-500 font-bold text-center mb-6 border-b-2 pb-4">Rates are automatically calculated based on distance.</p>
+                <table class="w-full text-xs border-collapse border border-slate-300">
+                    <thead class="bg-slate-100 uppercase font-black text-slate-600 text-[10px] tracking-wider">
+                        <tr>
+                            <th class="border p-4 text-left">Material Name</th>
+                            <th class="border p-4 w-32 text-center">Quantity</th>
+                            <th class="border p-4 w-24 text-center">Unit</th>
+                            <th class="border p-4 w-32 text-center">Lead (km)</th>
+                            <th class="border p-4 w-28 text-center">Rate/km (₹)</th>
+                            <th class="border p-4 w-36 text-right">Amount (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leadTableBody" class="divide-y divide-slate-200"></tbody>
+                    <tfoot>
+                        <tr class="bg-purple-900 text-white font-black uppercase tracking-widest text-sm">
+                            <td colspan="5" class="p-5 text-right">Total Transportation Charges:</td>
+                            <td id="totalLeadAmount" class="p-5 text-right text-purple-200">₹ 0.00</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <div id="analysisPage" class="max-w-5xl mx-auto bg-white p-8 rounded-xl shadow-sm border-t-[6px] border-emerald-600 mb-12 hidden">
+                <h2 class="text-2xl font-black uppercase text-slate-800 mb-8 text-center tracking-widest border-b-2 pb-4">III. Rate Analysis Recapitulation</h2>
+                <div class="grid md:grid-cols-3 gap-6">
+                    <div class="bg-emerald-50 p-6 rounded-xl border border-emerald-200 text-center shadow-inner"><h3 class="font-black text-emerald-900 mb-2 uppercase text-xs tracking-widest">A. Basic Work Value</h3><p id="anaBasic" class="text-3xl font-black text-emerald-600 mt-4">₹ 0.00</p></div>
+                    <div class="bg-purple-50 p-6 rounded-xl border border-purple-200 text-center shadow-inner"><h3 class="font-black text-purple-900 mb-2 uppercase text-xs tracking-widest">B. Transport / Lead</h3><p id="anaLead" class="text-3xl font-black text-purple-600 mt-4">₹ 0.00</p></div>
+                    <div class="bg-amber-50 p-6 rounded-xl border border-amber-200 text-center shadow-inner"><h3 class="font-black text-amber-900 mb-2 uppercase text-xs tracking-widest">C. Labour & Cont. (20%)</h3><p id="anaLabour" class="text-3xl font-black text-amber-600 mt-4">₹ 0.00</p></div>
+                </div>
+            </div>
+
+            <div id="abstractPage" class="max-w-5xl mx-auto bg-white p-8 rounded-xl shadow-sm border-t-[6px] border-red-600 mb-12 hidden">
+                <h2 class="text-2xl font-black uppercase text-slate-800 mb-6 text-center tracking-widest border-b-2 pb-4">IV. Abstract Estimate</h2>
+                <table class="w-full border-collapse border border-slate-300 text-sm">
+                    <thead class="bg-slate-900 text-white uppercase text-[10px] tracking-widest">
+                        <tr><th class="border border-slate-700 p-4 text-left">Description of Cost</th><th class="border border-slate-700 p-4 text-right w-64">Amount (₹)</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200 text-slate-700">
+                        <tr class="hover:bg-slate-50"><td class="border p-4 font-bold">1. Total Basic Measurement Value</td><td class="border p-4 text-right font-mono" id="absBasic">₹ 0.00</td></tr>
+                        <tr class="hover:bg-slate-50"><td class="border p-4 font-bold">2. Total Transportation (Lead) Charges</td><td class="border p-4 text-right font-mono text-purple-700" id="absLead">₹ 0.00</td></tr>
+                        <tr class="bg-slate-100"><td class="border p-4 font-black text-right uppercase text-xs tracking-widest">Sub-Total (1 + 2)</td><td class="border p-4 text-right font-black font-mono text-blue-800" id="absSubTotal">₹ 0.00</td></tr>
+                        <tr class="hover:bg-slate-50"><td class="border p-4 font-bold">3. Labour & Contingency Component (20% of Sub-Total)</td><td class="border p-4 text-right font-mono" id="absLabour">₹ 0.00</td></tr>
+                        <tr class="bg-slate-900 text-white font-black uppercase tracking-widest"><td class="border border-slate-700 p-6 text-right text-lg">Grand Total Project Cost:</td><td class="border border-slate-700 p-6 text-right text-2xl text-amber-400" id="abstractTotal">₹ 0.00</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let ssrData = [];
+        let leadData = [];
+
+        const leadMaterials = [
+            { id: "rubble", name: "Rubble", unit: "Cu.M", jsonKey: "Excavated Rock (Rubble)" },
+            { id: "metal_60_40", name: "60mm/40mm Metal", unit: "Cu.M", jsonKey: "Metal 40mm & above" },
+            { id: "crushed_metal", name: "Crushed Metal", unit: "Cu.M", jsonKey: "Sand, Below 40mm Metal" },
+            { id: "murum", name: "Murum", unit: "Cu.M", jsonKey: "Murum" },
+            { id: "sand", name: "Sand", unit: "Cu.M", jsonKey: "Sand, Below 40mm Metal" },
+            { id: "cement_steel", name: "Cement/Steel", unit: "M.T", jsonKey: "Cemen, Steel" },
+            { id: "asphalt", name: "Asphalt (60/70 grade)", unit: "M.T", jsonKey: "Cemen, Steel" },
+            { id: "bricks", name: "Bricks", unit: "1000 Nos", jsonKey: "Brick" },
+            { id: "flooring", name: "Flooring", unit: "Sq.M", jsonKey: "Flooring" }
+        ];
+
+        const tabs = { measurement: 'measurementPage', lead: 'leadPage', analysis: 'analysisPage', abstract: 'abstractPage' };
+        const buttons = { measurement: 'tabBtnMeas', lead: 'tabBtnLead', analysis: 'tabBtnAna', abstract: 'tabBtnAbs' };
+
+        // THE MAGIC SAUCE: Automatically load files from the server
+        async function loadDatabaseFiles() {
+            try {
+                const [ssrResponse, leadResponse] = await Promise.all([
+                    fetch('./ssr_data.json'),
+                    fetch('./Lead.json')
+                ]);
+
+                if (!ssrResponse.ok || !leadResponse.ok) {
+                    throw new Error("Files not found on server.");
+                }
+
+                ssrData = await ssrResponse.json();
+                leadData = await leadResponse.json();
+
+                // Unlock the system
+                const status = document.getElementById('systemStatus');
+                status.innerHTML = `<i class="fa fa-check-circle"></i> SYSTEM READY`;
+                status.className = "mt-3 text-[10px] font-bold text-center uppercase tracking-widest bg-green-100 text-green-700 border-green-300 p-1 rounded border";
+                document.getElementById('itemSearch').disabled = false;
+                
+                renderSSRItems(ssrData);
+
+            } catch (error) {
+                const status = document.getElementById('systemStatus');
+                status.innerHTML = `<i class="fa fa-exclamation-triangle"></i> DATA FILES MISSING`;
+                status.className = "mt-3 text-[10px] font-bold text-center uppercase tracking-widest bg-red-100 text-red-700 border-red-300 p-1 rounded border";
+                document.getElementById('searchResults').innerHTML = '<p class="text-center text-red-500 text-xs mt-10 p-4">Error: Ensure ssr_data.json and Lead.json are uploaded to the server.</p>';
+            }
+        }
+
+        function initLeadTable() {
+            const tbody = document.getElementById('leadTableBody');
+            tbody.innerHTML = '';
+            leadMaterials.forEach(mat => {
+                const row = document.createElement('tr');
+                row.className = "hover:bg-slate-50 transition";
+                row.innerHTML = `
+                    <td class="border p-4 font-bold text-slate-700">${mat.name}</td>
+                    <td class="border p-2">
+                        <input type="number" id="qty_${mat.id}" oninput="calculateLead()" value="0" class="w-full text-center p-2 bg-amber-50 rounded font-bold border border-amber-200 outline-none focus:border-blue-500 transition">
+                        <span class="hidden print-block text-center font-bold" id="p_qty_${mat.id}">0</span>
+                    </td>
+                    <td class="border p-3 text-center text-slate-500 font-bold">${mat.unit}</td>
+                    <td class="border p-2">
+                        <input type="number" id="lead_${mat.id}" oninput="calculateLead()" value="0" class="w-full text-center p-2 border border-purple-200 rounded font-bold focus:outline-none focus:border-blue-500 transition">
+                        <span class="hidden print-block text-center font-bold" id="p_lead_${mat.id}">0</span>
+                    </td>
+                    <td class="border p-4 text-center text-blue-700 font-bold bg-slate-50/50" id="rate_${mat.id}">0.00</td>
+                    <td class="border p-4 text-right font-black text-slate-800" id="amt_${mat.id}">0.00</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function calculateLead() {
+            let totalLead = 0;
+            if(leadData.length === 0) return;
+
+            leadMaterials.forEach(mat => {
+                const qty = parseFloat(document.getElementById('qty_' + mat.id).value) || 0;
+                const dist = parseFloat(document.getElementById('lead_' + mat.id).value) || 0;
+                let chartRate = 0;
+                if (dist > 0) {
+                    let record = leadData.find(d => parseFloat(d['lead in Km.']) === dist);
+                    if (!record) record = leadData.find(d => parseFloat(d['lead in Km.']) > dist);
+                    if (!record) record = leadData[leadData.length - 1]; 
+                    chartRate = parseFloat(record[mat.jsonKey]) || 0;
+                }
+                const amount = qty * chartRate;
+                document.getElementById('rate_' + mat.id).innerText = chartRate.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+                document.getElementById('amt_' + mat.id).innerText = amount.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+                document.getElementById('p_qty_' + mat.id).innerText = qty;
+                document.getElementById('p_lead_' + mat.id).innerText = dist;
+                totalLead += amount;
+            });
+            document.getElementById('totalLeadAmount').innerText = `₹ ${totalLead.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+            updateTotals();
+        }
+
+        function renderSSRItems(items) {
+            const container = document.getElementById('searchResults');
+            container.innerHTML = '';
+            items.slice(0, 30).forEach(item => {
+                const safeJson = JSON.stringify(item).replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+                const card = document.createElement('div');
+                card.className = 'bg-white border rounded p-3 shadow-sm cursor-pointer hover:border-blue-500 hover:shadow transition group';
+                card.onclick = () => addSSRItem(JSON.parse(safeJson.replace(/&quot;/g, '"').replace(/&#39;/g, "'")));
+                card.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <span class="font-black text-blue-700 text-xs">Item ${item.itemNo}</span>
+                        <span class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded text-[9px] font-bold">₹${item.rate} / ${item.unit}</span>
+                    </div>
+                    <div class="text-[10px] text-slate-600 mt-2 line-clamp-2 leading-tight">${item.description}</div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function addSSRItem(item) {
+            const tbody = document.getElementById('measurementTableBody');
+            const rowCount = tbody.rows.length + 1;
+            const row = document.createElement('tr');
+            row.className = "hover:bg-slate-50 transition";
+            row.innerHTML = `
+                <td class="border p-3 text-center text-slate-400 font-bold sr-no">${rowCount}</td>
+                <td class="border p-2">
+                    <div class="font-black text-blue-800 text-[10px] uppercase tracking-wider mb-1">Item ${item.itemNo} <span class="text-slate-400 font-normal">(@ ₹${item.rate}/${item.unit})</span></div>
+                    <textarea class="w-full text-[10px] h-10 outline-none resize-none bg-transparent m-desc" data-rate="${item.rate}">${item.description}</textarea>
+                </td>
+                <td class="border p-2"><input type="number" value="1" class="w-full text-center border p-1 rounded outline-none focus:border-blue-500 m-no"><span class="hidden print-block text-center font-bold p-m-no">1</span></td>
+                <td class="border p-2"><input type="number" value="1" class="w-full text-center border p-1 rounded outline-none focus:border-blue-500 m-l"><span class="hidden print-block text-center p-m-l">1</span></td>
+                <td class="border p-2"><input type="number" value="1" class="w-full text-center border p-1 rounded outline-none focus:border-blue-500 m-b"><span class="hidden print-block text-center p-m-b">1</span></td>
+                <td class="border p-2"><input type="number" value="1" class="w-full text-center border p-1 rounded outline-none focus:border-blue-500 m-d"><span class="hidden print-block text-center p-m-d">1</span></td>
+                <td class="border p-3 text-right font-black text-blue-700 text-sm bg-blue-50/30 m-qty" data-val="1">1.000</td>
+                <td class="border p-2 text-center no-print"><button onclick="removeRow(this)" class="text-red-400 hover:text-red-600"><i class="fa fa-trash"></i></button></td>
+            `;
+            tbody.appendChild(row);
+            bindCalculationEvents(row);
+            updateTotals();
+        }
+
+        function addMeasurementRow() {
+            const tbody = document.getElementById('measurementTableBody');
+            const rowCount = tbody.rows.length + 1;
+            const row = document.createElement('tr');
+            row.className = "hover:bg-slate-50 transition";
+            row.innerHTML = `
+                <td class="border p-3 text-center text-slate-400 font-bold sr-no">${rowCount}</td>
+                <td class="border p-2">
+                    <div class="font-black text-slate-500 text-[10px] uppercase tracking-wider mb-1">Custom Item</div>
+                    <textarea class="w-full text-[10px] h-10 outline-none resize-none bg-transparent m-desc" data-rate="0" placeholder="Enter description..."></textarea>
+                </td>
+                <td class="border p-2"><input type="number" value="1" class="w-full text-center border p-1 rounded outline-none focus:border-blue-500 m-no"><span class="hidden print-block text-center font-bold p-m-no">1</span></td>
+                <td class="border p-2"><input type="number" value="0" class="w-full text-center border p-1 rounded outline-none focus:border-blue-500 m-l"><span class="hidden print-block text-center p-m-l">0</span></td>
+                <td class="border p-2"><input type="number" value="0" class="w-full text-center border p-1 rounded outline-none focus:border-blue-500 m-b"><span class="hidden print-block text-center p-m-b">0</span></td>
+                <td class="border p-2"><input type="number" value="0" class="w-full text-center border p-1 rounded outline-none focus:border-blue-500 m-d"><span class="hidden print-block text-center p-m-d">0</span></td>
+                <td class="border p-3 text-right font-black text-blue-700 text-sm bg-blue-50/30 m-qty" data-val="0">0.000</td>
+                <td class="border p-2 text-center no-print"><button onclick="removeRow(this)" class="text-red-400 hover:text-red-600"><i class="fa fa-trash"></i></button></td>
+            `;
+            tbody.appendChild(row);
+            bindCalculationEvents(row);
+        }
+
+        function bindCalculationEvents(row) {
+            row.querySelectorAll('input[type="number"]').forEach(input => {
+                input.addEventListener('input', () => {
+                    const no = parseFloat(row.querySelector('.m-no').value) || 0, l = parseFloat(row.querySelector('.m-l').value) || 0, b = parseFloat(row.querySelector('.m-b').value) || 0, d = parseFloat(row.querySelector('.m-d').value) || 0;
+                    const qty = no * l * b * d;
+                    row.querySelector('.m-qty').innerText = qty.toFixed(3);
+                    row.querySelector('.m-qty').setAttribute('data-val', qty);
+                    row.querySelector('.p-m-no').innerText = no; row.querySelector('.p-m-l').innerText = l; row.querySelector('.p-m-b').innerText = b; row.querySelector('.p-m-d').innerText = d;
+                    updateTotals();
+                });
+            });
+        }
+
+        function removeRow(btn) { btn.closest('tr').remove(); document.querySelectorAll('.sr-no').forEach((td, idx) => { td.innerText = idx + 1; }); updateTotals(); }
+
+        function updateTotals() {
+            let basicTotal = 0;
+            document.querySelectorAll('#measurementTableBody tr').forEach(row => {
+                const qty = parseFloat(row.querySelector('.m-qty').getAttribute('data-val')) || 0;
+                const rate = parseFloat(row.querySelector('.m-desc').getAttribute('data-rate')) || 0;
+                basicTotal += (qty * rate);
+            });
+            let leadTotal = parseFloat(document.getElementById('totalLeadAmount').innerText.replace(/[₹ ,]/g, '')) || 0;
+            const subTotal = basicTotal + leadTotal, labour = subTotal * 0.20, grandTotal = subTotal + labour;
+
+            document.getElementById('materialCost').innerText = `₹ ${basicTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+            document.getElementById('displayLeadCost').innerText = `₹ ${leadTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+            document.getElementById('labourCost').innerText = `₹ ${labour.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+            document.getElementById('absBasic').innerText = `₹ ${basicTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+            document.getElementById('absLead').innerText = `₹ ${leadTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+            document.getElementById('absSubTotal').innerText = `₹ ${subTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+            document.getElementById('absLabour').innerText = `₹ ${labour.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+            document.getElementById('abstractTotal').innerText = `₹ ${Math.round(grandTotal).toLocaleString('en-IN')}.00`;
+        }
+
+        function switchTab(tabName) {
+            Object.keys(tabs).forEach(key => { document.getElementById(tabs[key]).classList.add('hidden'); document.getElementById(buttons[key]).classList.remove('tab-active'); });
+            document.getElementById(tabs[tabName]).classList.remove('hidden'); document.getElementById(buttons[tabName]).classList.add('tab-active');
+        }
+
+        document.getElementById('itemSearch').addEventListener('input', function () {
+            const keyword = this.value.toLowerCase();
+            const filtered = ssrData.filter(item => 
+                (item.itemNo && item.itemNo.toString().toLowerCase().includes(keyword)) || 
+                (item.description && item.description.toLowerCase().includes(keyword))
+            );
+            renderSSRItems(filtered);
+        });
+
+        function exportToPDF() {
+            const element = document.getElementById('pdf-area');
+            Object.keys(tabs).forEach(key => { document.getElementById(tabs[key]).classList.remove('hidden'); });
+            const options = { margin: 0.2, filename: 'Estimate_Report.pdf', image: { type: 'jpeg', quality: 1 }, html2canvas: { scale: 2 }, jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' } };
+            html2pdf().set(options).from(element).save().then(() => { switchTab('measurement'); });
+        }
+
+        initLeadTable();
+        loadDatabaseFiles();
+    </script>
+</body>
+</html>
